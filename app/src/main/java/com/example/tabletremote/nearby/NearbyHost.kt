@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import com.example.tabletremote.LineBuffer
 import com.example.tabletremote.Protocol
+import com.example.tabletremote.transport.isNearbyUnavailable
+import com.example.tabletremote.transport.nearbyUnavailableReason
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
@@ -24,6 +26,7 @@ class NearbyHost(
     private val pin: () -> String,
     private val hostName: () -> String,
     private val listener: Listener,
+    private val onUnavailable: (String) -> Unit = {},
 ) {
     interface Listener {
         fun onStatus(message: String)
@@ -67,11 +70,17 @@ class NearbyHost(
             .addOnSuccessListener { listener.onStatus("Advertising – waiting for phone") }
             .addOnFailureListener { e ->
                 val code = (e as? ApiException)?.statusCode
-                if (code == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING) {
-                    listener.onStatus("Advertising – waiting for phone")
-                } else {
-                    listener.onStatus("Advertising failed (${e.message}); retrying…")
-                    handler.postDelayed({ startAdvertising() }, 3000)
+                when {
+                    isNearbyUnavailable(e) -> {
+                        running = false
+                        onUnavailable(nearbyUnavailableReason(e))
+                    }
+                    code == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING ->
+                        listener.onStatus("Advertising – waiting for phone")
+                    else -> {
+                        listener.onStatus("Advertising failed (${e.message}); retrying…")
+                        handler.postDelayed({ startAdvertising() }, 3000)
+                    }
                 }
             }
     }

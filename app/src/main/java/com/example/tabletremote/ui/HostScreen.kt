@@ -6,6 +6,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import com.example.tabletremote.transport.TransportInfo
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.example.tabletremote.BuildConfig
@@ -45,6 +47,9 @@ fun HostScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val host by HostStatus.state.collectAsStateWithLifecycle()
     val spotify by SpotifyController.info.collectAsStateWithLifecycle()
+
+    // Check up front whether Nearby can run on this tablet
+    LaunchedEffect(Unit) { TransportInfo.probe(ctx) }
 
     val startGate = rememberPermissionGate { ok ->
         if (ok) HostService.start(ctx)
@@ -104,6 +109,13 @@ fun HostScreen(onBack: () -> Unit) {
                 }
             }
         }
+
+        TransportWarning()
+
+        OutlinedButton(
+            onClick = { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Pair with the phone (Bluetooth settings)") }
 
         if (host.running) {
             OutlinedButton(onClick = { HostService.stop(ctx) }, modifier = Modifier.fillMaxWidth()) {

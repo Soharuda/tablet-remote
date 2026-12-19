@@ -90,6 +90,10 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
 
         item { ConnectionCard(ui.link, ui.detail, onConnect = connectGate, onDisconnect = vm::disconnect) }
 
+        item { TransportWarning() }
+
+        item { TabletCard(vm) }
+
         item { NowPlayingCard(vm) }
 
         item { VolumeCard(vm) }

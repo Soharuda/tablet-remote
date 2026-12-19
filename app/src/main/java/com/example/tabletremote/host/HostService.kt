@@ -22,7 +22,8 @@ import com.example.tabletremote.AppPrefs
 import com.example.tabletremote.MainActivity
 import com.example.tabletremote.PlayerSnapshot
 import com.example.tabletremote.Protocol
-import com.example.tabletremote.nearby.NearbyHost
+import com.example.tabletremote.transport.HostEvents
+import com.example.tabletremote.transport.HostLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +36,7 @@ import org.json.JSONObject
  * Tablet-side foreground service. Keeps Nearby advertising + the connection alive with the
  * screen off, applies volume/Spotify commands, and pushes state back to the phone.
  */
-class HostService : Service(), NearbyHost.Listener {
+class HostService : Service(), HostEvents {
 
     companion object {
         private const val ACTION_STOP = "com.example.tabletremote.STOP"
@@ -53,7 +54,7 @@ class HostService : Service(), NearbyHost.Listener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private lateinit var nearby: NearbyHost
+    private lateinit var nearby: HostLink
     private lateinit var volume: VolumeController
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
@@ -71,7 +72,7 @@ class HostService : Service(), NearbyHost.Listener {
         super.onCreate()
         volume = VolumeController(this)
         val prefs = AppPrefs(this)
-        nearby = NearbyHost(
+        nearby = HostLink(
             context = this,
             pin = { prefs.pin },
             hostName = { prefs.deviceName },
@@ -118,7 +119,7 @@ class HostService : Service(), NearbyHost.Listener {
         super.onDestroy()
     }
 
-    // ---------- NearbyHost.Listener ----------
+    // ---------- HostEvents ----------
 
     override fun onStatus(message: String) {
         HostStatus.state.value = HostStatus.state.value.copy(running = true, message = message)

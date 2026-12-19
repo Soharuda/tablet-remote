@@ -18,4 +18,13 @@ class AppPrefs(context: Context) {
     var lastMode: String?
         get() = sp.getString("last_mode", null)
         set(v) = sp.edit().putString("last_mode", v).apply()
+
+    /** MAC address / name of the paired tablet chosen on the phone (Bluetooth fallback). */
+    var btAddress: String?
+        get() = sp.getString("bt_address", null)
+        set(v) = sp.edit().putString("bt_address", v).apply()
+
+    var btName: String?
+        get() = sp.getString("bt_name", null)
+        set(v) = sp.edit().putString("bt_name", v).apply()
 }

@@ -23,8 +23,8 @@
         tools:targetApi="s" />
 
     <!-- ===== Location: required for BLE/Wi-Fi discovery on Android 11 and below (12L/API 32 and up don't need it) ===== -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" android:maxSdkVersion="31" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="31" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <!-- ===== Foreground service (Host mode) ===== -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

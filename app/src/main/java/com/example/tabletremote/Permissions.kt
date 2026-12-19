@@ -7,17 +7,15 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 
 object Permissions {
-    /** Runtime permissions needed for Nearby Connections (+ notifications on 13+). */
+    /** Everything Nearby and the Bluetooth fallback may need. */
     fun required(): Array<String> = buildList {
         if (Build.VERSION.SDK_INT >= 31) {
-            add(Manifest.permission.BLUETOOTH_ADVERTISE)
             add(Manifest.permission.BLUETOOTH_CONNECT)
+            add(Manifest.permission.BLUETOOTH_ADVERTISE)
             add(Manifest.permission.BLUETOOTH_SCAN)
         }
-        if (Build.VERSION.SDK_INT <= 31) {
-            add(Manifest.permission.ACCESS_FINE_LOCATION)
-            add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        }
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) {
             add(Manifest.permission.NEARBY_WIFI_DEVICES)
             add(Manifest.permission.POST_NOTIFICATIONS)
@@ -28,8 +26,9 @@ object Permissions {
         ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED
     }.toTypedArray()
 
-    /** Everything except the (optional) notification permission must be granted. */
-    fun essentialGranted(ctx: Context): Boolean = missing(ctx).none {
-        !(Build.VERSION.SDK_INT >= 33 && it == Manifest.permission.POST_NOTIFICATIONS)
-    }
+    /** Only Bluetooth connect (Android 12+) is mandatory; the rest degrade gracefully. */
+    fun essentialGranted(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
 }

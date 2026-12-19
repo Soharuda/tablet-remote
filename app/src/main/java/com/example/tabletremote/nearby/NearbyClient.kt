@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import com.example.tabletremote.LineBuffer
 import com.example.tabletremote.Protocol
+import com.example.tabletremote.transport.isNearbyUnavailable
+import com.example.tabletremote.transport.nearbyUnavailableReason
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.ConnectionInfo
@@ -32,6 +34,7 @@ class NearbyClient(
     private val pin: () -> String,
     private val deviceName: () -> String,
     private val listener: Listener,
+    private val onUnavailable: (String) -> Unit = {},
 ) {
     interface Listener {
         fun onLinkState(state: LinkState, detail: String)
@@ -79,6 +82,12 @@ class NearbyClient(
         listener.onLinkState(s, detail)
     }
 
+    private fun giveUp(e: Exception) {
+        wanted = false
+        handler.removeCallbacksAndMessages(null)
+        onUnavailable(nearbyUnavailableReason(e))
+    }
+
     private fun beginDiscovery() {
         if (!wanted) return
         handler.removeCallbacks(retryRunnable)
@@ -88,8 +97,10 @@ class NearbyClient(
         conn.startDiscovery(Protocol.SERVICE_ID, discovery, options)
             .addOnFailureListener { e ->
                 val code = (e as? ApiException)?.statusCode
-                if (code != ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING) {
-                    scheduleRetry("Discovery failed: ${e.message}")
+                when {
+                    isNearbyUnavailable(e) -> giveUp(e)
+                    code == ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING -> {}
+                    else -> scheduleRetry("Discovery failed: ${e.message}")
                 }
             }
     }
@@ -108,7 +119,10 @@ class NearbyClient(
             setState(LinkState.CONNECTING, "Connecting to ${info.endpointName}…")
             conn.stopDiscovery()
             conn.requestConnection(Protocol.endpointName(pin(), deviceName()), id, lifecycle)
-                .addOnFailureListener { e -> scheduleRetry("Connect request failed: ${e.message}") }
+                .addOnFailureListener { e ->
+                    if (isNearbyUnavailable(e)) giveUp(e)
+                    else scheduleRetry("Connect request failed: ${e.message}")
+                }
         }
 
         override fun onEndpointLost(id: String) {}

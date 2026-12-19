@@ -1,6 +1,8 @@
 package com.example.tabletremote.client
 
 import android.app.Application
+import android.bluetooth.BluetoothManager
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import com.example.tabletremote.AppPrefs
 import com.example.tabletremote.PlayerSnapshot
@@ -8,7 +10,8 @@ import com.example.tabletremote.Playlist
 import com.example.tabletremote.PlaylistStore
 import com.example.tabletremote.Protocol
 import com.example.tabletremote.nearby.LinkState
-import com.example.tabletremote.nearby.NearbyClient
+import com.example.tabletremote.transport.ClientEvents
+import com.example.tabletremote.transport.ClientLink
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,10 +29,10 @@ data class ClientUiState(
     val hostError: String? = null,
 )
 
-class ClientViewModel(app: Application) : AndroidViewModel(app), NearbyClient.Listener {
+class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
     private val prefs = AppPrefs(app)
     private val store = PlaylistStore(app)
-    private val nearby = NearbyClient(app, { prefs.pin }, { prefs.deviceName }, this)
+    private val link = ClientLink(app, { prefs.btAddress }, { prefs.pin }, { prefs.deviceName }, this)
 
     private val _ui = MutableStateFlow(ClientUiState())
     val ui: StateFlow<ClientUiState> = _ui.asStateFlow()
@@ -37,15 +40,36 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), NearbyClient.Li
     private val _playlists = MutableStateFlow(store.load())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    private val _tabletName = MutableStateFlow(prefs.btName)
+    val tabletName: StateFlow<String?> = _tabletName.asStateFlow()
+
     private var lastVolSent = 0L
     private var ignoreHostVolumeUntil = 0L
 
     // ---- connection ----
-    fun connect() = nearby.start()
-    fun disconnect() = nearby.stop()
+    fun connect() = link.start()
+    fun disconnect() = link.stop()
+
+    /** (name, address) of Bluetooth devices already paired with this phone. */
+    fun pairedDevices(): List<Pair<String, String>> = try {
+        val adapter = (getApplication<Application>().getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        adapter?.bondedDevices
+            ?.map { (it.name ?: it.address) to it.address }
+            ?.sortedBy { it.first.lowercase() }
+            ?: emptyList()
+    } catch (e: SecurityException) {
+        emptyList()
+    }
+
+    fun chooseTablet(name: String, address: String) {
+        prefs.btAddress = address
+        prefs.btName = name
+        _tabletName.value = name
+        link.onTabletChosen()
+    }
 
     override fun onCleared() {
-        nearby.stop()
+        link.stop()
         super.onCleared()
     }
 
@@ -70,7 +94,7 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), NearbyClient.Li
     }
 
     private fun send(bytes: ByteArray) {
-        nearby.send(bytes)
+        link.send(bytes)
     }
 
     // ---- commands ----
