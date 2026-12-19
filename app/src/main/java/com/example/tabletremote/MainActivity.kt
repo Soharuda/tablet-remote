@@ -20,6 +20,7 @@ import com.example.tabletremote.ui.ClientScreen
 import com.example.tabletremote.ui.HostScreen
 import com.example.tabletremote.ui.ModeSelectScreen
 import com.example.tabletremote.ui.TabletRemoteTheme
+import com.example.tabletremote.ui.UpdatePrompt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +43,8 @@ private fun AppRoot() {
     val context = LocalContext.current
     val prefs = remember { AppPrefs(context) }
     var mode by rememberSaveable { mutableStateOf<String?>(null) }
+
+    UpdatePrompt()
 
     when (mode) {
         "host" -> HostScreen(onBack = { mode = null })

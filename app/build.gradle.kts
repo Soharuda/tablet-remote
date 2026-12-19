@@ -9,6 +9,9 @@ val spotifyClientId: String =
 val spotifyRedirectUri: String =
     (project.findProperty("SPOTIFY_REDIRECT_URI") as String?) ?: "tabletremote://spotify-callback"
 
+val buildNumber: Int = (project.findProperty("BUILD_NUMBER") as String?)?.toIntOrNull() ?: 1
+val updateUrl: String = (project.findProperty("UPDATE_URL") as String?) ?: ""
+
 android {
     signingConfigs {
         getByName("debug") {
@@ -25,13 +28,15 @@ android {
         applicationId = "com.example.tabletremote"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        versionCode = buildNumber
         versionName = "1.0"
         manifestPlaceholders["redirectSchemeName"] = spotifyRedirectUri.substringBefore("://")
         manifestPlaceholders["redirectHostName"] = spotifyRedirectUri.substringAfter("://")
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", "\"$spotifyRedirectUri\"")
+        buildConfigField("int", "BUILD_NUMBER", "$buildNumber")
+        buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
     }
 
     buildTypes {

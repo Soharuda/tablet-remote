@@ -22,12 +22,13 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.9 }
-      - run: gradle assembleDebug --no-daemon
+      - run: gradle assembleDebug --no-daemon -PBUILD_NUMBER=${{ github.run_number }}
       - name: Make the download page
         run: |
           mkdir site
           cp app/build/outputs/apk/debug/app-debug.apk site/
           touch site/.nojekyll
+          echo '{"build":${{ github.run_number }}}' > site/version.json
           SIZE=$(du -h site/app-debug.apk | cut -f1)
           cat > site/index.html <<EOF
           <!doctype html>
