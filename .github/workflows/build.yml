@@ -1,0 +1,53 @@
+name: Build and publish
+on: [workflow_dispatch]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: echo "$KEYSTORE_B64" | base64 -d > remote-debug.keystore
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.9 }
+      - run: gradle assembleDebug --no-daemon
+      - name: Make the download page
+        run: |
+          mkdir site
+          cp app/build/outputs/apk/debug/app-debug.apk site/
+          touch site/.nojekyll
+          SIZE=$(du -h site/app-debug.apk | cut -f1)
+          cat > site/index.html <<EOF
+          <!doctype html>
+          <html lang="en"><head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Tablet Remote</title>
+          <style>
+            body{font-family:system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;line-height:1.5}
+            a.btn{display:inline-block;background:#1DB954;color:#fff;padding:.9rem 1.4rem;border-radius:.6rem;text-decoration:none;font-weight:600}
+            small{color:#666}
+          </style></head><body>
+          <h1>Tablet Remote</h1>
+          <p>Phone remote for tablet volume and Spotify, working offline.</p>
+          <p><a class="btn" href="app-debug.apk?v=$(date +%s)">Download APK ($SIZE)</a></p>
+          <p><small>Built $(date -u '+%Y-%m-%d %H:%M UTC'). Install on both the tablet and the phone.
+          Allow "install unknown apps" for your browser if Android asks.</small></p>
+          </body></html>
+          EOF
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deployment
+        uses: actions/deploy-pages@v4

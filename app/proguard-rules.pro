@@ -1,0 +1,3 @@
+-keep class com.spotify.** { *; }
+-dontwarn com.spotify.**
+-keep class com.google.gson.** { *; }
