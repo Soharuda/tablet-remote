@@ -27,6 +27,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        manifestPlaceholders["redirectSchemeName"] = spotifyRedirectUri.substringBefore("://")
+        manifestPlaceholders["redirectHostName"] = spotifyRedirectUri.substringAfter("://")
 
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyClientId\"")
         buildConfigField("String", "SPOTIFY_REDIRECT_URI", "\"$spotifyRedirectUri\"")
@@ -61,6 +63,7 @@ dependencies {
     // Spotify App Remote SDK: drop spotify-app-remote-release-x.y.z.aar into app/libs/
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar", "*.jar"))))
     implementation(libs.gson)
+    implementation(libs.spotify.auth)
 
     implementation(libs.play.services.nearby)
     implementation(libs.kotlinx.coroutines.android)

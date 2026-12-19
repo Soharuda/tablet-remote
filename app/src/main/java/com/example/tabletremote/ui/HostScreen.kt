@@ -2,7 +2,16 @@ package com.example.tabletremote.ui
 
 import android.content.Intent
 import android.provider.Settings
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.example.tabletremote.BuildConfig
+import com.spotify.sdk.android.auth.AuthorizationClient
+import com.spotify.sdk.android.auth.AuthorizationRequest
+import com.spotify.sdk.android.auth.AuthorizationResponse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,6 +49,16 @@ fun HostScreen(onBack: () -> Unit) {
     val startGate = rememberPermissionGate { ok ->
         if (ok) HostService.start(ctx)
         else Toast.makeText(ctx, "Bluetooth / Nearby permissions are required", Toast.LENGTH_LONG).show()
+    }
+
+    val authLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val resp = AuthorizationClient.getResponse(result.resultCode, result.data)
+        when (resp.type) {
+            AuthorizationResponse.Type.TOKEN -> SpotifyController.connect(ctx, showAuth = true)
+            AuthorizationResponse.Type.ERROR ->
+                Toast.makeText(ctx, "Spotify login failed: ${resp.error}", Toast.LENGTH_LONG).show()
+            else -> Toast.makeText(ctx, "Spotify login cancelled", Toast.LENGTH_LONG).show()
+        }
     }
 
     Column(
@@ -97,7 +116,17 @@ fun HostScreen(onBack: () -> Unit) {
         }
 
         Button(
-            onClick = { SpotifyController.connect(ctx, showAuth = true) },
+            onClick = {
+                val act = ctx.findActivity()
+                if (act != null) {
+                    val req = AuthorizationRequest.Builder(
+                        BuildConfig.SPOTIFY_CLIENT_ID,
+                        AuthorizationResponse.Type.TOKEN,
+                        BuildConfig.SPOTIFY_REDIRECT_URI,
+                    ).setScopes(arrayOf("app-remote-control", "streaming")).build()
+                    authLauncher.launch(AuthorizationClient.createLoginActivityIntent(act, req))
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Connect / authorise Spotify (do once)") }
 
@@ -113,4 +142,13 @@ fun HostScreen(onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var c: Context = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
