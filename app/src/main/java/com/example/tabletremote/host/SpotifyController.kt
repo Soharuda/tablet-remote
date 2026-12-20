@@ -1,12 +1,15 @@
 package com.example.tabletremote.host
 
 import android.content.Context
+import android.graphics.Bitmap
+import com.example.tabletremote.ArtCodec
 import com.example.tabletremote.BuildConfig
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.PlayerApi
 import com.spotify.android.appremote.api.SpotifyAppRemote
 import com.spotify.protocol.client.Subscription
+import com.spotify.protocol.types.ImageUri
 import com.spotify.protocol.types.PlayerContext
 import com.spotify.protocol.types.PlayerState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,15 +38,22 @@ object SpotifyController {
     /** The playlist / album / artist that is currently playing. */
     data class PlayContext(val uri: String, val title: String, val type: String)
 
+    /** Cover art of the current track as a small base64 JPEG (empty string = no art). */
+    data class Art(val trackUri: String, val jpegBase64: String)
+
     private val _info = MutableStateFlow(Info())
     val info = _info.asStateFlow()
 
     private val _playContext = MutableStateFlow<PlayContext?>(null)
     val playContext = _playContext.asStateFlow()
 
+    private val _art = MutableStateFlow<Art?>(null)
+    val art = _art.asStateFlow()
+
     private var remote: SpotifyAppRemote? = null
     private var subscription: Subscription<PlayerState>? = null
     private var contextSubscription: Subscription<PlayerContext>? = null
+    private var lastArtTrack = ""
 
     fun isConfigured() = !BuildConfig.SPOTIFY_CLIENT_ID.startsWith("YOUR_")
 
@@ -97,6 +107,11 @@ object SpotifyController {
                     shuffle = s.playbackOptions.isShuffling,
                 )
             }
+            val t = s.track
+            if (t != null && t.uri != lastArtTrack) {
+                lastArtTrack = t.uri
+                loadArt(r, t.uri, t.imageUri)
+            }
         }
         sub.setErrorCallback { t ->
             // Typically means the Spotify app was closed; the service will reconnect.
@@ -111,6 +126,16 @@ object SpotifyController {
             _playContext.value = PlayContext(c.uri ?: "", c.title ?: "", c.type ?: "")
         }
         contextSubscription = csub
+    }
+
+    private fun loadArt(r: SpotifyAppRemote, trackUri: String, imageUri: ImageUri?) {
+        if (imageUri == null) {
+            _art.value = Art(trackUri, "")
+            return
+        }
+        r.imagesApi.getImage(imageUri)
+            .setResultCallback { bmp: Bitmap -> _art.value = Art(trackUri, ArtCodec.encode(bmp)) }
+            .setErrorCallback { _art.value = Art(trackUri, "") }
     }
 
     /** Runs [block] against the PlayerApi. Returns false when Spotify isn't connected. */
@@ -131,6 +156,8 @@ object SpotifyController {
         contextSubscription = null
         remote?.let { SpotifyAppRemote.disconnect(it) }
         remote = null
+        lastArtTrack = ""
+        _art.value = null
         _info.value = Info()
     }
 }

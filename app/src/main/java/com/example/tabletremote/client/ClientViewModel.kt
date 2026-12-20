@@ -32,6 +32,7 @@ class ClientViewModel(app: Application) : AndroidViewModel(app) {
     fun playUri(uri: String) = RemoteClient.playUri(uri)
 
     fun setOfflineOnly(on: Boolean) = RemoteClient.setOfflineOnly(on)
+    fun setHwVolumeKeys(on: Boolean) = RemoteClient.setHwVolumeKeys(on)
     fun toggleDownloaded(item: LibItem) = RemoteClient.toggleDownloaded(item)
     fun removeItem(item: LibItem) = RemoteClient.removeItem(item)
     fun addOrEdit(name: String, uri: String, downloaded: Boolean) = RemoteClient.addOrEdit(name, uri, downloaded)

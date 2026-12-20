@@ -9,7 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
 import android.media.MediaMetadata
+import android.media.VolumeProvider
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
@@ -30,8 +32,12 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 
 /**
- * Keeps the phone's link to the host alive in the background and shows a media notification
- * (also on the lock screen) with: volume down, previous, play/pause, next, volume up.
+ * Keeps the client's link to the host alive in the background and shows a media notification
+ * (also on the lock screen) with album art and: volume down, previous, play/pause, next, volume up.
+ *
+ * If "Use this device's volume keys" is switched on (off by default), the media session also acts
+ * as a *remote volume* control while connected, so the hardware volume keys and the system volume
+ * slider change the host's volume.
  */
 class ClientService : Service() {
 
@@ -59,6 +65,19 @@ class ClientService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var session: MediaSession
     private var foregroundStarted = false
+    private var remoteMode = false
+
+    /** Makes the system volume UI / hardware keys control the host's volume (0..100). */
+    private val volumeProvider = object : VolumeProvider(VolumeProvider.VOLUME_CONTROL_ABSOLUTE, 100, 0) {
+        override fun onSetVolumeTo(volume: Int) {
+            RemoteClient.setVolume(volume.coerceIn(0, 100), true)
+        }
+
+        override fun onAdjustVolume(direction: Int) {
+            val cur = RemoteClient.ui.value.volume
+            RemoteClient.setVolume((cur + direction * 5).coerceIn(0, 100), true)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -84,7 +103,7 @@ class ClientService : Service() {
         }
         scope.launch {
             RemoteClient.ui.collectLatest { state ->
-                delay(250) // coalesce quick bursts (e.g. dragging the volume slider)
+                delay(250) // coalesce quick bursts (e.g. dragging a volume slider)
                 refresh(state)
             }
         }
@@ -126,13 +145,30 @@ class ClientService : Service() {
     private fun updateSession(s: ClientUiState) {
         val p = s.player
         val connected = s.link == LinkState.CONNECTED
-        session.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, p.track.ifEmpty { "Tablet Remote" })
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, p.artist)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, p.durMs)
-                .build()
-        )
+
+        // Remote volume only when connected AND the user switched the setting on.
+        val wantRemote = connected && s.hwVolumeKeys
+        if (wantRemote && !remoteMode) {
+            session.setPlaybackToRemote(volumeProvider)
+            remoteMode = true
+        } else if (!wantRemote && remoteMode) {
+            session.setPlaybackToLocal(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            remoteMode = false
+        }
+        if (wantRemote) volumeProvider.currentVolume = s.volume
+
+        val meta = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, p.track.ifEmpty { "Tablet Remote" })
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, p.artist)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, p.durMs)
+        s.art?.let { meta.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) }
+        session.setMetadata(meta.build())
+
         val state = when {
             !connected -> PlaybackState.STATE_NONE
             p.paused -> PlaybackState.STATE_PAUSED
@@ -176,6 +212,7 @@ class ClientService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
         if (connected) {
+            s.art?.let { b.setLargeIcon(it) }
             b.setSubText("${s.detail} · Volume ${s.volume}%")
             b.addAction(action(R.drawable.ic_vol_down, "Volume down", A_VOL_DOWN))
             b.addAction(action(android.R.drawable.ic_media_previous, "Previous", A_PREV))

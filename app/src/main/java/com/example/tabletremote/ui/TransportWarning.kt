@@ -33,8 +33,8 @@ fun TransportWarning() {
                     color = colors.onErrorContainer,
                 )
                 Text(
-                    "Nearby Connections isn't available here (${c.reason}). Pair the phone and tablet once in " +
-                        "Bluetooth settings; the phone then connects over Bluetooth.",
+                    "Nearby Connections isn't available here (${c.reason}). Pair the host and client once in " +
+                        "Bluetooth settings; the client then connects over Bluetooth.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onErrorContainer,
                 )

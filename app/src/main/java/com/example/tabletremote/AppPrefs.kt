@@ -37,4 +37,9 @@ class AppPrefs(context: Context) {
     var libMigrated: Boolean
         get() = sp.getBoolean("lib_migrated", false)
         set(v) = sp.edit().putBoolean("lib_migrated", v).apply()
+
+    /** Client: let this device's hardware volume keys / system volume slider control the host. */
+    var hwVolumeKeys: Boolean
+        get() = sp.getBoolean("hw_volume_keys", false)
+        set(v) = sp.edit().putBoolean("hw_volume_keys", v).apply()
 }

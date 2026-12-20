@@ -19,6 +19,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.tabletremote.AppPrefs
+import com.example.tabletremote.ArtProtocol
 import com.example.tabletremote.LibraryProtocol
 import com.example.tabletremote.LibraryStore
 import com.example.tabletremote.MainActivity
@@ -108,6 +109,9 @@ class HostService : Service(), HostEvents {
                     }
                 }
             }
+            scope.launch {
+                SpotifyController.art.collect { pushArt() }
+            }
             scope.launch { // keep trying to (re)connect to Spotify while running
                 while (true) {
                     delay(15_000)
@@ -145,11 +149,12 @@ class HostService : Service(), HostEvents {
         nearby.send(Protocol.volEvent(lastVolume))
         pushState()
         pushLibrary()
+        pushArt()
     }
 
     override fun onClientDisconnected() {
-        HostStatus.state.value = HostStatus.state.value.copy(clientName = null, message = "Phone disconnected – waiting")
-        updateNotification("Waiting for phone…")
+        HostStatus.state.value = HostStatus.state.value.copy(clientName = null, message = "Client disconnected – waiting")
+        updateNotification("Waiting for a client…")
     }
 
     override fun onCommand(json: JSONObject) {
@@ -198,8 +203,14 @@ class HostService : Service(), HostEvents {
 
     private fun spotify(block: (com.spotify.android.appremote.api.PlayerApi) -> Unit) {
         if (!SpotifyController.withPlayer(this, block)) {
-            nearby.send(Protocol.errEvent("Spotify isn't connected on the tablet – reconnecting…"))
+            nearby.send(Protocol.errEvent("Spotify isn't connected on the host – reconnecting…"))
         }
+    }
+
+    private fun pushArt() {
+        if (!nearby.isConnected) return
+        val a = SpotifyController.art.value ?: return
+        nearby.send(ArtProtocol.event(a.trackUri, a.jpegBase64))
     }
 
     private fun pushLibrary() {
@@ -271,7 +282,7 @@ class HostService : Service(), HostEvents {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("Tablet Remote host")
+            .setContentTitle("Remote host")
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(open)

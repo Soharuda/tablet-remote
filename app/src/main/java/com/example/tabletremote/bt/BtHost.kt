@@ -139,7 +139,7 @@ class BtHost(
                     if (!authed) {
                         if (json.optString("cmd") == BtConfig.CMD_HELLO && json.optString("pin") == pin()) {
                             authed = true
-                            val name = json.optString("name").ifEmpty { "Phone" }
+                            val name = json.optString("name").ifEmpty { "Client" }
                             os.write(Protocol.encode(JSONObject().put("evt", BtConfig.EVT_HELLO_OK)))
                             os.flush()
                             out = os

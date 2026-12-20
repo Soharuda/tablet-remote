@@ -1,6 +1,10 @@
 package com.example.tabletremote.ui
 
 import android.widget.Toast
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,7 +95,7 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                 }
-                Text("Remote (Phone)", style = MaterialTheme.typography.headlineSmall)
+                Text("Client", style = MaterialTheme.typography.headlineSmall)
             }
         }
 
@@ -112,7 +116,7 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Played on the tablet", style = MaterialTheme.typography.titleLarge)
+                    Text("Played on the host", style = MaterialTheme.typography.titleLarge)
                     Text("Most recent first", style = MaterialTheme.typography.bodySmall)
                 }
                 IconButton(onClick = { dialogFor = null; showDialog = true }, enabled = connected) {
@@ -141,7 +145,7 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
                     if (offlineOnly) {
                         "Nothing is marked as downloaded yet. Tap the download icon on an item to mark it, or turn this switch off."
                     } else {
-                        "Nothing here yet. Play a playlist or album on the tablet (or add one with +) and it shows up here."
+                        "Nothing here yet. Play a playlist or album on the host (or add one with +) and it shows up here."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -189,7 +193,7 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
 
         item {
             Text(
-                "This list lives on the tablet and fills itself with whatever plays there. " +
+                "This list lives on the host and fills itself with whatever plays there. " +
                     "The download mark is yours to set (Your Library → Downloaded in Spotify); the app can't verify it. " +
                     "Remove only hides an item until it's played again.",
                 style = MaterialTheme.typography.bodySmall,
@@ -270,8 +274,15 @@ private fun NowPlayingCard(vm: ClientViewModel) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ui.art?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "Album art",
+                    modifier = Modifier.size(200.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)),
+                )
+            }
             Text(
-                if (p.track.isNotEmpty()) p.track else if (p.spotify) "Nothing playing" else "Spotify not connected on tablet",
+                if (p.track.isNotEmpty()) p.track else if (p.spotify) "Nothing playing" else "Spotify not connected on host",
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -336,7 +347,7 @@ private fun VolumeCard(vm: ClientViewModel) {
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text("Tablet volume: ${(drag ?: ui.volume.toFloat()).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
+            Text("Host volume: ${(drag ?: ui.volume.toFloat()).roundToInt()}%", style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = vm::volumeDown, enabled = connected) { Icon(Icons.AutoMirrored.Filled.VolumeDown, "Volume down") }
                 Slider(
@@ -354,6 +365,17 @@ private fun VolumeCard(vm: ClientViewModel) {
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = vm::volumeUp, enabled = connected) { Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volume up") }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = ui.hwVolumeKeys, onCheckedChange = vm::setHwVolumeKeys)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Use this device's volume keys", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "While connected, the volume buttons and system volume slider change the host's volume.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
     }
@@ -373,7 +395,7 @@ private fun ItemDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add to the tablet's list" else "Rename") },
+        title = { Text(if (initial == null) "Add to the host's list" else "Rename") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)

@@ -67,7 +67,7 @@ class NearbyHost(
         if (!running || endpointId != null) return
         val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
         conn.startAdvertising(hostName(), Protocol.SERVICE_ID, lifecycle, options)
-            .addOnSuccessListener { listener.onStatus("Advertising – waiting for phone") }
+            .addOnSuccessListener { listener.onStatus("Advertising – waiting for a client") }
             .addOnFailureListener { e ->
                 val code = (e as? ApiException)?.statusCode
                 when {
@@ -76,7 +76,7 @@ class NearbyHost(
                         onUnavailable(nearbyUnavailableReason(e))
                     }
                     code == ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING ->
-                        listener.onStatus("Advertising – waiting for phone")
+                        listener.onStatus("Advertising – waiting for a client")
                     else -> {
                         listener.onStatus("Advertising failed (${e.message}); retrying…")
                         handler.postDelayed({ startAdvertising() }, 3000)
@@ -102,7 +102,7 @@ class NearbyHost(
                 endpointId = id
                 buffer.reset()
                 conn.stopAdvertising() // P2P_POINT_TO_POINT: one peer only
-                listener.onClientConnected(pendingNames.remove(id) ?: "Phone")
+                listener.onClientConnected(pendingNames.remove(id) ?: "Client")
             } else {
                 pendingNames.remove(id)
                 listener.onStatus("Connection failed (${result.status.statusMessage ?: result.status.statusCode})")

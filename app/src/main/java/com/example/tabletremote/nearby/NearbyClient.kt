@@ -92,7 +92,7 @@ class NearbyClient(
         if (!wanted) return
         handler.removeCallbacks(retryRunnable)
         conn.stopDiscovery()
-        setState(LinkState.SEARCHING, "Looking for the tablet…")
+        setState(LinkState.SEARCHING, "Looking for the host…")
         val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_POINT_TO_POINT).build()
         conn.startDiscovery(Protocol.SERVICE_ID, discovery, options)
             .addOnFailureListener { e ->
@@ -140,7 +140,7 @@ class NearbyClient(
                 retryDelayMs = 1000L
                 setState(LinkState.CONNECTED, "Connected")
             } else {
-                scheduleRetry("Tablet refused (check pairing PIN)")
+                scheduleRetry("Host refused (check pairing PIN)")
             }
         }
 

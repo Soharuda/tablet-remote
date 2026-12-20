@@ -48,15 +48,15 @@ fun ModeSelectScreen(prefs: AppPrefs, onPick: (String) -> Unit) {
 
         ModeCard(
             icon = Icons.Default.TabletAndroid,
-            title = "Host mode (Tablet)",
+            title = "Host mode",
             body = "Runs a background service that controls this device's volume and Spotify.",
             highlight = last == "host",
             onClick = { onPick("host") },
         )
         ModeCard(
             icon = Icons.Default.PhoneAndroid,
-            title = "Client mode (Phone)",
-            body = "Remote control: connect to the tablet, change volume, pick playlists.",
+            title = "Client mode",
+            body = "Remote control: connect to the host, change volume, pick playlists.",
             highlight = last == "client",
             onClick = { onPick("client") },
         )

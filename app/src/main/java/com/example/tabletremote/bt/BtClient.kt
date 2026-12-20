@@ -94,7 +94,7 @@ class BtClient(
         val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
         if (adapter == null) {
             wanted = false
-            post(LinkState.IDLE, "This phone has no Bluetooth")
+            post(LinkState.IDLE, "This device has no Bluetooth")
             return
         }
         var delayMs = 1000L

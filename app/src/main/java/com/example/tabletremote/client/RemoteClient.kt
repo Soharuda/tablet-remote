@@ -3,7 +3,10 @@ package com.example.tabletremote.client
 import android.app.Application
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.graphics.Bitmap
 import com.example.tabletremote.AppPrefs
+import com.example.tabletremote.ArtCodec
+import com.example.tabletremote.ArtProtocol
 import com.example.tabletremote.LibItem
 import com.example.tabletremote.LibraryProtocol
 import com.example.tabletremote.LibraryStore
@@ -27,10 +30,14 @@ data class ClientUiState(
     val stateReceivedAt: Long = 0L,
     val volume: Int = 0,
     val hostError: String? = null,
+    /** Cover art of the current track, sent by the host. */
+    val art: Bitmap? = null,
+    /** Use this device's hardware volume keys / system volume slider for the host (off by default). */
+    val hwVolumeKeys: Boolean = false,
 )
 
 /**
- * The phone's connection to the host. It lives for the whole process, so the link (and the
+ * The client's connection to the host. It lives for the whole process, so the link (and the
  * notification controls in [ClientService]) keep working after you leave the screen.
  */
 object RemoteClient : ClientEvents {
@@ -65,6 +72,7 @@ object RemoteClient : ClientEvents {
         _library.value = cache.all()
         _offlineOnly.value = prefs.offlineOnly
         _tabletName.value = prefs.btName
+        _ui.update { it.copy(hwVolumeKeys = prefs.hwVolumeKeys) }
     }
 
     // ---- connection ----
@@ -78,7 +86,7 @@ object RemoteClient : ClientEvents {
         ClientService.stop(app)
     }
 
-    /** (name, address) of Bluetooth devices already paired with this phone. */
+    /** (name, address) of Bluetooth devices already paired with this device. */
     fun pairedDevices(): List<Pair<String, String>> = try {
         val adapter = (app.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
         adapter?.bondedDevices
@@ -116,6 +124,11 @@ object RemoteClient : ClientEvents {
                 _ui.update { it.copy(volume = json.optInt("val")) }
             }
             Protocol.EVT_ERR -> _ui.update { it.copy(hostError = json.optString("msg")) }
+            ArtProtocol.EVT_ART -> {
+                val b64 = json.optString("img")
+                val bmp = if (b64.isEmpty()) null else ArtCodec.decode(b64)
+                _ui.update { it.copy(art = bmp) }
+            }
             LibraryProtocol.EVT_LIST -> {
                 cache.replaceAll(LibraryProtocol.parseList(json))
                 _library.value = cache.all()
@@ -128,7 +141,7 @@ object RemoteClient : ClientEvents {
         link.send(bytes)
     }
 
-    /** One time: hand playlists you saved on this phone (older versions) over to the tablet. */
+    /** One time: hand playlists you saved on this device (older versions) over to the host. */
     private fun migrateOldPlaylists() {
         if (prefs.libMigrated) return
         prefs.libMigrated = true
@@ -177,6 +190,11 @@ object RemoteClient : ClientEvents {
     fun setOfflineOnly(on: Boolean) {
         prefs.offlineOnly = on
         _offlineOnly.value = on
+    }
+
+    fun setHwVolumeKeys(on: Boolean) {
+        prefs.hwVolumeKeys = on
+        _ui.update { it.copy(hwVolumeKeys = on) }
     }
 
     fun toggleDownloaded(item: LibItem) {
