@@ -12,7 +12,10 @@ interface HostEvents {
     fun onCommand(json: JSONObject)
 }
 
-/** Tablet side: Nearby when the device supports it; otherwise Bluetooth-only (with a warning in the UI). */
+/**
+ * Host side: advertises over Nearby when the device supports it AND always listens on Bluetooth,
+ * because the other device may only be able to use Bluetooth (BLUETOOTH ALWAYS ON for the host).
+ */
 class HostLink(
     private val context: Context,
     pin: () -> String,
@@ -56,6 +59,7 @@ class HostLink(
 
     fun start() {
         TransportInfo.precheck(context)
+        startBluetooth()
         val cap = TransportInfo.nearby.value
         if (cap is NearbyCap.Unavailable) {
             fallBack(cap.reason)
@@ -75,19 +79,25 @@ class HostLink(
         bt.send(bytes)
     }
 
-    private fun fallBack(reason: String) {
-        TransportInfo.markUnavailable(reason)
-        nearbyOn = false
-        nearby.stop()
+    private fun startBluetooth() {
         if (!btStarted) {
             btStarted = true
             bt.start()
         }
+    }
+
+    private fun fallBack(reason: String) {
+        TransportInfo.markUnavailable(reason)
+        nearbyOn = false
+        nearby.stop()
+        startBluetooth()
         publish()
     }
 
     private fun publish() {
-        listener.onStatus(if (nearbyOn) nearbyStatus else "Bluetooth only – $btStatus")
+        listener.onStatus(
+            if (nearbyOn) "Nearby: $nearbyStatus · Bluetooth: $btStatus" else "Bluetooth only – $btStatus"
+        )
     }
 
     private fun clientUp(name: String) {

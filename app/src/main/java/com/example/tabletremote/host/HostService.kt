@@ -19,6 +19,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.example.tabletremote.AppPrefs
+import com.example.tabletremote.LibraryProtocol
+import com.example.tabletremote.LibraryStore
 import com.example.tabletremote.MainActivity
 import com.example.tabletremote.PlayerSnapshot
 import com.example.tabletremote.Protocol
@@ -33,8 +35,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Tablet-side foreground service. Keeps Nearby advertising + the connection alive with the
- * screen off, applies volume/Spotify commands, and pushes state back to the phone.
+ * Tablet-side foreground service. Keeps the phone link alive with the screen off, applies
+ * volume/Spotify commands, remembers what it has played, and pushes state + that list to the phone.
  */
 class HostService : Service(), HostEvents {
 
@@ -56,6 +58,7 @@ class HostService : Service(), HostEvents {
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var nearby: HostLink
     private lateinit var volume: VolumeController
+    private lateinit var library: LibraryStore
     private var wakeLock: PowerManager.WakeLock? = null
     private var started = false
     private var lastVolume = -1
@@ -71,6 +74,7 @@ class HostService : Service(), HostEvents {
     override fun onCreate() {
         super.onCreate()
         volume = VolumeController(this)
+        library = LibraryStore(this, "host_library")
         val prefs = AppPrefs(this)
         nearby = HostLink(
             context = this,
@@ -96,6 +100,13 @@ class HostService : Service(), HostEvents {
             SpotifyController.connect(this, showAuth = false)
             scope.launch {
                 SpotifyController.info.collect { pushState() }
+            }
+            scope.launch { // remember every playlist/album that plays on this tablet
+                SpotifyController.playContext.collect { c ->
+                    if (c != null && c.uri.isNotEmpty() && library.recordPlayed(c.uri, c.title, c.type)) {
+                        pushLibrary()
+                    }
+                }
             }
             scope.launch { // keep trying to (re)connect to Spotify while running
                 while (true) {
@@ -133,6 +144,7 @@ class HostService : Service(), HostEvents {
         lastVolume = volume.percent()
         nearby.send(Protocol.volEvent(lastVolume))
         pushState()
+        pushLibrary()
     }
 
     override fun onClientDisconnected() {
@@ -159,6 +171,22 @@ class HostService : Service(), HostEvents {
                 if (uri.startsWith("spotify:")) spotify { it.play(uri) }
                 else nearby.send(Protocol.errEvent("Invalid Spotify URI"))
             }
+            LibraryProtocol.CMD_LIST -> pushLibrary()
+            LibraryProtocol.CMD_ADD -> {
+                val uri = json.optString("uri")
+                if (uri.startsWith("spotify:") && uri.length < 200) {
+                    library.upsert(uri, json.optString("name"), json.optBoolean("dl"))
+                    pushLibrary()
+                }
+            }
+            LibraryProtocol.CMD_DL -> {
+                library.setDownloaded(json.optString("uri"), json.optBoolean("val"))
+                pushLibrary()
+            }
+            LibraryProtocol.CMD_RM -> {
+                library.remove(json.optString("uri"))
+                pushLibrary()
+            }
             Protocol.CMD_GET_STATE -> {
                 nearby.send(Protocol.volEvent(volume.percent()))
                 pushState()
@@ -172,6 +200,11 @@ class HostService : Service(), HostEvents {
         if (!SpotifyController.withPlayer(this, block)) {
             nearby.send(Protocol.errEvent("Spotify isn't connected on the tablet – reconnecting…"))
         }
+    }
+
+    private fun pushLibrary() {
+        if (!nearby.isConnected) return
+        nearby.send(LibraryProtocol.listEvent(library.all()))
     }
 
     private fun checkVolume() {

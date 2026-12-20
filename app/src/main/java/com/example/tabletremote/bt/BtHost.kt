@@ -99,7 +99,7 @@ class BtHost(
             try {
                 val s = adapter.listenUsingRfcommWithServiceRecord(BtConfig.SERVICE_NAME, BtConfig.APP_UUID)
                 server = s
-                status("Waiting for the paired phone")
+                status("Waiting for the paired device")
                 val sock = s.accept()
                 closeQuietly(s)
                 server = null

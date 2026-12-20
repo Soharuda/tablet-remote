@@ -32,4 +32,9 @@ class AppPrefs(context: Context) {
     var offlineOnly: Boolean
         get() = sp.getBoolean("offline_only", false)
         set(v) = sp.edit().putBoolean("offline_only", v).apply()
+
+    /** Phone: playlists saved by older versions were handed over to the tablet. */
+    var libMigrated: Boolean
+        get() = sp.getBoolean("lib_migrated", false)
+        set(v) = sp.edit().putBoolean("lib_migrated", v).apply()
 }

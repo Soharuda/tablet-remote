@@ -115,7 +115,7 @@ fun HostScreen(onBack: () -> Unit) {
         OutlinedButton(
             onClick = { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("Pair with the phone (Bluetooth settings)") }
+        ) { Text("Pair with the other device (Bluetooth settings)") }
 
         if (host.running) {
             OutlinedButton(onClick = { HostService.stop(ctx) }, modifier = Modifier.fillMaxWidth()) {

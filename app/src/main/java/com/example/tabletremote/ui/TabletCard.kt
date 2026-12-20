@@ -34,7 +34,7 @@ fun TabletCard(vm: ClientViewModel) {
     Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Tablet (for the Bluetooth fallback)", style = MaterialTheme.typography.titleMedium)
+                Text("Host device (for the Bluetooth fallback)", style = MaterialTheme.typography.titleMedium)
                 Text(name ?: "Not chosen yet", style = MaterialTheme.typography.bodyMedium)
             }
             OutlinedButton(onClick = { showPicker = true }) { Text("Choose") }
@@ -49,7 +49,7 @@ fun TabletCard(vm: ClientViewModel) {
             text = {
                 Column {
                     if (devices.isEmpty()) {
-                        Text("Nothing paired yet. Open Bluetooth settings and pair the tablet first.")
+                        Text("Nothing paired yet. Open Bluetooth settings and pair the other device first.")
                     }
                     devices.forEach { d ->
                         TextButton(

@@ -7,6 +7,7 @@ import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.PlayerApi
 import com.spotify.android.appremote.api.SpotifyAppRemote
 import com.spotify.protocol.client.Subscription
+import com.spotify.protocol.types.PlayerContext
 import com.spotify.protocol.types.PlayerState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,11 +32,18 @@ object SpotifyController {
         val error: String? = null,
     )
 
+    /** The playlist / album / artist that is currently playing. */
+    data class PlayContext(val uri: String, val title: String, val type: String)
+
     private val _info = MutableStateFlow(Info())
     val info = _info.asStateFlow()
 
+    private val _playContext = MutableStateFlow<PlayContext?>(null)
+    val playContext = _playContext.asStateFlow()
+
     private var remote: SpotifyAppRemote? = null
     private var subscription: Subscription<PlayerState>? = null
+    private var contextSubscription: Subscription<PlayerContext>? = null
 
     fun isConfigured() = !BuildConfig.SPOTIFY_CLIENT_ID.startsWith("YOUR_")
 
@@ -96,6 +104,13 @@ object SpotifyController {
             _info.update { it.copy(connected = false, error = t.message) }
         }
         subscription = sub
+
+        contextSubscription?.cancel()
+        val csub = r.playerApi.subscribeToPlayerContext()
+        csub.setEventCallback { c: PlayerContext ->
+            _playContext.value = PlayContext(c.uri ?: "", c.title ?: "", c.type ?: "")
+        }
+        contextSubscription = csub
     }
 
     /** Runs [block] against the PlayerApi. Returns false when Spotify isn't connected. */
@@ -112,6 +127,8 @@ object SpotifyController {
     fun disconnect() {
         subscription?.cancel()
         subscription = null
+        contextSubscription?.cancel()
+        contextSubscription = null
         remote?.let { SpotifyAppRemote.disconnect(it) }
         remote = null
         _info.value = Info()

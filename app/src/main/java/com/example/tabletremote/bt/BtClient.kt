@@ -43,7 +43,7 @@ class BtClient(
     fun start() {
         if (wanted) return
         if (address().isNullOrEmpty()) {
-            post(LinkState.IDLE, "Choose your tablet in the Tablet card below")
+            post(LinkState.IDLE, "Choose the host device in the card below")
             return
         }
         wanted = true
@@ -102,7 +102,7 @@ class BtClient(
             val addr = address()
             if (addr.isNullOrEmpty()) {
                 wanted = false
-                post(LinkState.IDLE, "Choose your tablet in the Tablet card below")
+                post(LinkState.IDLE, "Choose the host device in the card below")
                 return
             }
             if (!adapter.isEnabled) {
@@ -110,7 +110,7 @@ class BtClient(
                 pause(3000)
                 continue
             }
-            post(LinkState.CONNECTING, "Connecting to the tablet…")
+            post(LinkState.CONNECTING, "Connecting to the host device…")
             var sock: BluetoothSocket? = null
             try {
                 adapter.cancelDiscovery()
@@ -131,7 +131,7 @@ class BtClient(
                 out = null
             }
             if (!wanted || g != gen) break
-            post(LinkState.SEARCHING, "Tablet not reachable – retrying…")
+            post(LinkState.SEARCHING, "Host device not reachable – retrying…")
             pause(delayMs)
             delayMs = min(delayMs * 2, 10_000L)
         }

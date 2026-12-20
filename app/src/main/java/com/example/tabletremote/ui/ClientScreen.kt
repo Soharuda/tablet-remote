@@ -55,7 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.tabletremote.Playlist
+import com.example.tabletremote.LibItem
 import com.example.tabletremote.PlaylistStore
 import com.example.tabletremote.client.ClientViewModel
 import com.example.tabletremote.nearby.LinkState
@@ -67,9 +67,9 @@ import kotlin.math.roundToInt
 fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
     val ctx = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val library by vm.library.collectAsStateWithLifecycle()
     val offlineOnly by vm.offlineOnly.collectAsStateWithLifecycle()
-    val shown = if (offlineOnly) playlists.filter { it.downloaded } else playlists
+    val shown = if (offlineOnly) library.filter { it.downloaded } else library
     val connected = ui.link == LinkState.CONNECTED
 
     val connectGate = rememberPermissionGate { ok ->
@@ -79,7 +79,7 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
     // Auto-connect when the screen opens.
     LaunchedEffect(Unit) { if (ui.link == LinkState.IDLE) connectGate() }
 
-    var dialogFor by remember { mutableStateOf<Playlist?>(null) }
+    var dialogFor by remember { mutableStateOf<LibItem?>(null) }
     var showDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -111,8 +111,11 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
 
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Playlists", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { dialogFor = null; showDialog = true }) {
+                Column(Modifier.weight(1f)) {
+                    Text("Played on the tablet", style = MaterialTheme.typography.titleLarge)
+                    Text("Most recent first", style = MaterialTheme.typography.bodySmall)
+                }
+                IconButton(onClick = { dialogFor = null; showDialog = true }, enabled = connected) {
                     Icon(Icons.Default.Add, "Add playlist")
                 }
             }
@@ -125,23 +128,27 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
                 Column(Modifier.weight(1f)) {
                     Text("Offline only", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Show only playlists you've marked as downloaded",
+                        "Show only the ones you've marked as downloaded",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
         }
 
-        if (offlineOnly && shown.isEmpty()) {
+        if (shown.isEmpty()) {
             item {
                 Text(
-                    "No playlists are marked as downloaded yet. Tap the download icon on a playlist to mark it, or turn this switch off.",
+                    if (offlineOnly) {
+                        "Nothing is marked as downloaded yet. Tap the download icon on an item to mark it, or turn this switch off."
+                    } else {
+                        "Nothing here yet. Play a playlist or album on the tablet (or add one with +) and it shows up here."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }
 
-        items(shown, key = { it.id }) { pl ->
+        items(shown, key = { it.uri }) { pl ->
             Card(
                 onClick = { vm.playUri(pl.uri) },
                 enabled = connected,
@@ -155,9 +162,14 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(pl.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(pl.uri, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            subtitle(pl),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    IconButton(onClick = { vm.toggleDownloaded(pl.id) }) {
+                    IconButton(onClick = { vm.toggleDownloaded(pl) }, enabled = connected) {
                         Icon(
                             if (pl.downloaded) Icons.Default.DownloadDone else Icons.Default.Download,
                             if (pl.downloaded) "Marked as downloaded" else "Mark as downloaded",
@@ -165,16 +177,21 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = { dialogFor = pl; showDialog = true }) { Icon(Icons.Default.Edit, "Edit") }
-                    IconButton(onClick = { vm.deletePlaylist(pl.id) }) { Icon(Icons.Default.Delete, "Delete") }
+                    IconButton(onClick = { dialogFor = pl; showDialog = true }, enabled = connected) {
+                        Icon(Icons.Default.Edit, "Rename")
+                    }
+                    IconButton(onClick = { vm.removeItem(pl) }, enabled = connected) {
+                        Icon(Icons.Default.Delete, "Remove from list")
+                    }
                 }
             }
         }
 
         item {
             Text(
-                "Tap a playlist to start it on the tablet. Paste a spotify: URI or an open.spotify.com link to add one. " +
-                    "The download mark is yours to set (check Your Library → Downloaded in Spotify); the app can't verify it.",
+                "This list lives on the tablet and fills itself with whatever plays there. " +
+                    "The download mark is yours to set (Your Library → Downloaded in Spotify); the app can't verify it. " +
+                    "Remove only hides an item until it's played again.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 24.dp),
             )
@@ -182,16 +199,30 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
     }
 
     if (showDialog) {
-        PlaylistDialog(
+        ItemDialog(
             initial = dialogFor,
             defaultDownloaded = offlineOnly,
             onDismiss = { showDialog = false },
             onSave = { name, uri, downloaded ->
-                vm.savePlaylist(dialogFor?.id, name, uri, downloaded)
+                vm.addOrEdit(name, uri, downloaded)
                 showDialog = false
             },
         )
     }
+}
+
+private fun subtitle(i: LibItem): String {
+    val kind = i.type.replaceFirstChar { it.uppercase() }.ifEmpty { "Item" }
+    val ts = i.lastPlayed
+    if (ts <= 0L) return "$kind · saved"
+    val m = ((System.currentTimeMillis() - ts) / 60_000).coerceAtLeast(0)
+    val ago = when {
+        m < 1 -> "just now"
+        m < 60 -> "$m min ago"
+        m < 60 * 24 -> "${m / 60} h ago"
+        else -> "${m / (60 * 24)} d ago"
+    }
+    return "$kind · played $ago"
 }
 
 @Composable
@@ -329,8 +360,8 @@ private fun VolumeCard(vm: ClientViewModel) {
 }
 
 @Composable
-private fun PlaylistDialog(
-    initial: Playlist?,
+private fun ItemDialog(
+    initial: LibItem?,
     defaultDownloaded: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String, Boolean) -> Unit,
@@ -342,13 +373,14 @@ private fun PlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial == null) "Add playlist" else "Edit playlist") },
+        title = { Text(if (initial == null) "Add to the tablet's list" else "Rename") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
                 OutlinedTextField(
                     uri, { uri = it; error = null },
                     label = { Text("spotify:playlist:… or share link") },
+                    enabled = initial == null,
                     isError = error != null,
                     supportingText = error?.let { { Text(it) } },
                 )
@@ -360,7 +392,7 @@ private fun PlaylistDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val normalized = PlaylistStore.normalizeUri(uri)
+                val normalized = if (initial != null) initial.uri else PlaylistStore.normalizeUri(uri)
                 when {
                     name.isBlank() -> error = "Enter a name"
                     normalized == null -> error = "Not a valid Spotify URI or link"

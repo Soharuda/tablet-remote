@@ -5,8 +5,10 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import com.example.tabletremote.AppPrefs
+import com.example.tabletremote.LibItem
+import com.example.tabletremote.LibraryProtocol
+import com.example.tabletremote.LibraryStore
 import com.example.tabletremote.PlayerSnapshot
-import com.example.tabletremote.Playlist
 import com.example.tabletremote.PlaylistStore
 import com.example.tabletremote.Protocol
 import com.example.tabletremote.nearby.LinkState
@@ -17,7 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONObject
-import java.util.UUID
 
 data class ClientUiState(
     val link: LinkState = LinkState.IDLE,
@@ -31,14 +32,15 @@ data class ClientUiState(
 
 class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
     private val prefs = AppPrefs(app)
-    private val store = PlaylistStore(app)
+    private val cache = LibraryStore(app, "client_library_cache")
     private val link = ClientLink(app, { prefs.btAddress }, { prefs.pin }, { prefs.deviceName }, this)
 
     private val _ui = MutableStateFlow(ClientUiState())
     val ui: StateFlow<ClientUiState> = _ui.asStateFlow()
 
-    private val _playlists = MutableStateFlow(store.load())
-    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+    /** The tablet's list (last copy is cached so it still shows when disconnected). */
+    private val _library = MutableStateFlow(cache.all())
+    val library: StateFlow<List<LibItem>> = _library.asStateFlow()
 
     private val _offlineOnly = MutableStateFlow(prefs.offlineOnly)
     val offlineOnly: StateFlow<Boolean> = _offlineOnly.asStateFlow()
@@ -78,7 +80,10 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
 
     override fun onLinkState(state: LinkState, detail: String) {
         _ui.update { it.copy(link = state, detail = detail) }
-        if (state == LinkState.CONNECTED) send(Protocol.cmd(Protocol.CMD_GET_STATE))
+        if (state == LinkState.CONNECTED) {
+            send(Protocol.cmd(Protocol.CMD_GET_STATE))
+            send(Protocol.cmd(LibraryProtocol.CMD_LIST))
+        }
         if (state != LinkState.CONNECTED) {
             _ui.update { it.copy(player = it.player.copy(spotify = false)) }
         }
@@ -93,11 +98,33 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
                 _ui.update { it.copy(volume = json.optInt("val")) }
             }
             Protocol.EVT_ERR -> _ui.update { it.copy(hostError = json.optString("msg")) }
+            LibraryProtocol.EVT_LIST -> {
+                cache.replaceAll(LibraryProtocol.parseList(json))
+                _library.value = cache.all()
+                migrateOldPlaylists()
+            }
         }
     }
 
     private fun send(bytes: ByteArray) {
         link.send(bytes)
+    }
+
+    /** One time: hand playlists you saved on this phone (older versions) over to the tablet. */
+    private fun migrateOldPlaylists() {
+        if (prefs.libMigrated) return
+        prefs.libMigrated = true
+        PlaylistStore(getApplication<Application>()).load()
+            .filterNot { it.id.startsWith("preset") }
+            .forEach { p ->
+                send(
+                    Protocol.cmd(LibraryProtocol.CMD_ADD) {
+                        put("uri", p.uri)
+                        put("name", p.name)
+                        put("dl", p.downloaded)
+                    }
+                )
+            }
     }
 
     // ---- commands ----
@@ -126,33 +153,35 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
     fun setShuffle(on: Boolean) = send(Protocol.cmd(Protocol.CMD_SHUFFLE) { put("val", on) })
     fun playUri(uri: String) = send(Protocol.cmd(Protocol.CMD_PLAY_URI) { put("uri", uri) })
 
-    // ---- playlist manager (offline, local) ----
+    // ---- the tablet's list ----
     fun setOfflineOnly(on: Boolean) {
         prefs.offlineOnly = on
         _offlineOnly.value = on
     }
 
-    fun savePlaylist(existingId: String?, name: String, uri: String, downloaded: Boolean) {
-        val list = _playlists.value.toMutableList()
-        if (existingId == null) {
-            list.add(Playlist(UUID.randomUUID().toString(), name, uri, downloaded))
-        } else {
-            val i = list.indexOfFirst { it.id == existingId }
-            if (i >= 0) list[i] = list[i].copy(name = name, uri = uri, downloaded = downloaded)
-        }
-        _playlists.value = list
-        store.save(list)
+    fun toggleDownloaded(item: LibItem) {
+        val on = !item.downloaded
+        send(Protocol.cmd(LibraryProtocol.CMD_DL) {
+            put("uri", item.uri)
+            put("val", on)
+        })
+        cache.setDownloaded(item.uri, on)
+        _library.value = cache.all()
     }
 
-    fun toggleDownloaded(id: String) {
-        val list = _playlists.value.map { if (it.id == id) it.copy(downloaded = !it.downloaded) else it }
-        _playlists.value = list
-        store.save(list)
+    fun removeItem(item: LibItem) {
+        send(Protocol.cmd(LibraryProtocol.CMD_RM) { put("uri", item.uri) })
+        cache.remove(item.uri)
+        _library.value = cache.all()
     }
 
-    fun deletePlaylist(id: String) {
-        val list = _playlists.value.filterNot { it.id == id }
-        _playlists.value = list
-        store.save(list)
+    fun addOrEdit(name: String, uri: String, downloaded: Boolean) {
+        send(Protocol.cmd(LibraryProtocol.CMD_ADD) {
+            put("uri", uri)
+            put("name", name)
+            put("dl", downloaded)
+        })
+        cache.upsert(uri, name, downloaded)
+        _library.value = cache.all()
     }
 }
