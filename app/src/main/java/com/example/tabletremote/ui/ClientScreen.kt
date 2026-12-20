@@ -88,7 +88,7 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { vm.disconnect(); onBack() }) {
+                IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
                 }
                 Text("Remote (Phone)", style = MaterialTheme.typography.headlineSmall)

@@ -68,5 +68,9 @@
             android:name=".host.HostService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice|mediaPlayback" />
+            <service
+            android:name=".client.ClientService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>
