@@ -40,6 +40,9 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
     private val _playlists = MutableStateFlow(store.load())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    private val _offlineOnly = MutableStateFlow(prefs.offlineOnly)
+    val offlineOnly: StateFlow<Boolean> = _offlineOnly.asStateFlow()
+
     private val _tabletName = MutableStateFlow(prefs.btName)
     val tabletName: StateFlow<String?> = _tabletName.asStateFlow()
 
@@ -124,14 +127,25 @@ class ClientViewModel(app: Application) : AndroidViewModel(app), ClientEvents {
     fun playUri(uri: String) = send(Protocol.cmd(Protocol.CMD_PLAY_URI) { put("uri", uri) })
 
     // ---- playlist manager (offline, local) ----
-    fun savePlaylist(existingId: String?, name: String, uri: String) {
+    fun setOfflineOnly(on: Boolean) {
+        prefs.offlineOnly = on
+        _offlineOnly.value = on
+    }
+
+    fun savePlaylist(existingId: String?, name: String, uri: String, downloaded: Boolean) {
         val list = _playlists.value.toMutableList()
         if (existingId == null) {
-            list.add(Playlist(UUID.randomUUID().toString(), name, uri))
+            list.add(Playlist(UUID.randomUUID().toString(), name, uri, downloaded))
         } else {
             val i = list.indexOfFirst { it.id == existingId }
-            if (i >= 0) list[i] = list[i].copy(name = name, uri = uri)
+            if (i >= 0) list[i] = list[i].copy(name = name, uri = uri, downloaded = downloaded)
         }
+        _playlists.value = list
+        store.save(list)
+    }
+
+    fun toggleDownloaded(id: String) {
+        val list = _playlists.value.map { if (it.id == id) it.copy(downloaded = !it.downloaded) else it }
         _playlists.value = list
         store.save(list)
     }

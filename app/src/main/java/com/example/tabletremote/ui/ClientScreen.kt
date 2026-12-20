@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +68,9 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
     val ctx = LocalContext.current
     val ui by vm.ui.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val offlineOnly by vm.offlineOnly.collectAsStateWithLifecycle()
+    val shown = if (offlineOnly) playlists.filter { it.downloaded } else playlists
+    val connected = ui.link == LinkState.CONNECTED
 
     val connectGate = rememberPermissionGate { ok ->
         if (ok) vm.connect()
@@ -111,18 +118,52 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
             }
         }
 
-        items(playlists, key = { it.id }) { pl ->
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Switch(checked = offlineOnly, onCheckedChange = vm::setOfflineOnly)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Offline only", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Show only playlists you've marked as downloaded",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+
+        if (offlineOnly && shown.isEmpty()) {
+            item {
+                Text(
+                    "No playlists are marked as downloaded yet. Tap the download icon on a playlist to mark it, or turn this switch off.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
+        items(shown, key = { it.id }) { pl ->
             Card(
                 onClick = { vm.playUri(pl.uri) },
-                enabled = ui.link == LinkState.CONNECTED,
+                enabled = connected,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Icon(Icons.Default.PlayArrow, null)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(pl.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(pl.uri, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    IconButton(onClick = { vm.toggleDownloaded(pl.id) }) {
+                        Icon(
+                            if (pl.downloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                            if (pl.downloaded) "Marked as downloaded" else "Mark as downloaded",
+                            tint = if (pl.downloaded) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     IconButton(onClick = { dialogFor = pl; showDialog = true }) { Icon(Icons.Default.Edit, "Edit") }
                     IconButton(onClick = { vm.deletePlaylist(pl.id) }) { Icon(Icons.Default.Delete, "Delete") }
@@ -132,7 +173,8 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
 
         item {
             Text(
-                "Tap a playlist to start it on the tablet. Edit entries any time (paste a spotify: URI or an open.spotify.com link); they're stored on this phone so they work offline.",
+                "Tap a playlist to start it on the tablet. Paste a spotify: URI or an open.spotify.com link to add one. " +
+                    "The download mark is yours to set (check Your Library → Downloaded in Spotify); the app can't verify it.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(bottom = 24.dp),
             )
@@ -142,9 +184,10 @@ fun ClientScreen(onBack: () -> Unit, vm: ClientViewModel = viewModel()) {
     if (showDialog) {
         PlaylistDialog(
             initial = dialogFor,
+            defaultDownloaded = offlineOnly,
             onDismiss = { showDialog = false },
-            onSave = { name, uri ->
-                vm.savePlaylist(dialogFor?.id, name, uri)
+            onSave = { name, uri, downloaded ->
+                vm.savePlaylist(dialogFor?.id, name, uri, downloaded)
                 showDialog = false
             },
         )
@@ -286,9 +329,15 @@ private fun VolumeCard(vm: ClientViewModel) {
 }
 
 @Composable
-private fun PlaylistDialog(initial: Playlist?, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+private fun PlaylistDialog(
+    initial: Playlist?,
+    defaultDownloaded: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (String, String, Boolean) -> Unit,
+) {
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var uri by remember { mutableStateOf(initial?.uri ?: "") }
+    var downloaded by remember { mutableStateOf(initial?.downloaded ?: defaultDownloaded) }
     var error by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -303,6 +352,10 @@ private fun PlaylistDialog(initial: Playlist?, onDismiss: () -> Unit, onSave: (S
                     isError = error != null,
                     supportingText = error?.let { { Text(it) } },
                 )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = downloaded, onCheckedChange = { downloaded = it })
+                    Text("Downloaded for offline use")
+                }
             }
         },
         confirmButton = {
@@ -311,7 +364,7 @@ private fun PlaylistDialog(initial: Playlist?, onDismiss: () -> Unit, onSave: (S
                 when {
                     name.isBlank() -> error = "Enter a name"
                     normalized == null -> error = "Not a valid Spotify URI or link"
-                    else -> onSave(name.trim(), normalized)
+                    else -> onSave(name.trim(), normalized, downloaded)
                 }
             }) { Text("Save") }
         },

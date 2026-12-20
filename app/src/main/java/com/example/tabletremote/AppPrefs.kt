@@ -27,4 +27,9 @@ class AppPrefs(context: Context) {
     var btName: String?
         get() = sp.getString("bt_name", null)
         set(v) = sp.edit().putString("bt_name", v).apply()
+
+    /** Phone: hide playlists not marked as downloaded. */
+    var offlineOnly: Boolean
+        get() = sp.getBoolean("offline_only", false)
+        set(v) = sp.edit().putBoolean("offline_only", v).apply()
 }

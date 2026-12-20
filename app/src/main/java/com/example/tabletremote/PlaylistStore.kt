@@ -4,7 +4,13 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Playlist(val id: String, val name: String, val uri: String)
+data class Playlist(
+    val id: String,
+    val name: String,
+    val uri: String,
+    /** Marked by you as downloaded for offline use in Spotify (the app can't verify this). */
+    val downloaded: Boolean = false,
+)
 
 /** Local JSON-backed playlist list, stored in SharedPreferences (works fully offline). */
 class PlaylistStore(context: Context) {
@@ -16,7 +22,12 @@ class PlaylistStore(context: Context) {
             val arr = JSONArray(raw)
             (0 until arr.length()).map {
                 val o = arr.getJSONObject(it)
-                Playlist(o.getString("id"), o.getString("name"), o.getString("uri"))
+                Playlist(
+                    o.getString("id"),
+                    o.getString("name"),
+                    o.getString("uri"),
+                    o.optBoolean("downloaded", false),
+                )
             }
         } catch (e: Exception) {
             defaults().also { save(it) }
@@ -26,7 +37,13 @@ class PlaylistStore(context: Context) {
     fun save(list: List<Playlist>) {
         val arr = JSONArray()
         list.forEach {
-            arr.put(JSONObject().put("id", it.id).put("name", it.name).put("uri", it.uri))
+            arr.put(
+                JSONObject()
+                    .put("id", it.id)
+                    .put("name", it.name)
+                    .put("uri", it.uri)
+                    .put("downloaded", it.downloaded)
+            )
         }
         sp.edit().putString(KEY, arr.toString()).apply()
     }
